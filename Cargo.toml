@@ -51,7 +51,6 @@ inout = "0.2.2"
 libc = "0.2.186"
 mdns-sd = "0.20.0"
 mio = { version = "1.2.1", features = ["net", "os-ext", "os-poll"] }
-mio-timerfd = "0.2.0"
 moonshine-ui = { path = "ui", optional = true }
 network-interface = "2.0.5"
 notify-rust = "4.17.0"
@@ -105,6 +104,12 @@ x509-parser = "0.18.1"
 yaml_serde = "0.10"
 zbus = { version = "5.18.0", features = ["blocking"] }
 if-addrs = "0.15"
+
+# Linux-only kernel timer used by the pulse-server clock. On other Unix
+# targets (FreeBSD, macOS) `AudioClock` falls back to a pipe-backed thread
+# scheduler and this dep is dropped.
+[target.'cfg(target_os = "linux")'.dependencies]
+mio-timerfd = "0.2.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"
