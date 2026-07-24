@@ -263,11 +263,26 @@ fn make_envs(
 		// Force Proton to use winepulse.drv instead of winepipewire.drv,
 		// so it respects PULSE_SERVER and routes audio through Moonshine.
 		"PROTON_USE_PIPEWIRE=0".to_string(),
-		// The same for SDL, which prefers PipeWire: its PulseAudio backend follows PULSE_SERVER.
-		// SDL2 reads SDL_AUDIODRIVER, SDL3 reads SDL_AUDIO_DRIVER.
+	];
+	// The same for SDL, which prefers PipeWire: its PulseAudio backend follows PULSE_SERVER.
+	// SDL2 reads SDL_AUDIODRIVER, SDL3 reads SDL_AUDIO_DRIVER.
+	#[cfg(not(target_os = "freebsd"))]
+	envs.extend([
 		"SDL_AUDIODRIVER=pulseaudio".to_string(),
 		"SDL_AUDIO_DRIVER=pulseaudio".to_string(),
-	];
+	]);
+	// FreeBSD's SDL ports have no PulseAudio backend: send SDL, OpenAL Soft and other OSS
+	// applications to the virtual_oss(8) loopback device that Moonshine captures.
+	#[cfg(target_os = "freebsd")]
+	{
+		let device = crate::session::stream::audio::OSS_LOOP_DEVICE;
+		envs.extend([
+			"SDL_AUDIODRIVER=dsp".to_string(),
+			"SDL_AUDIO_DRIVER=dsp".to_string(),
+			format!("SDL_AUDIODEV={device}"),
+			format!("AUDIODEV={device}"),
+		]);
+	}
 
 	// ferriscope's environment: the gamescope identity Steam uses for its
 	// external-overlay mode, the ferriscope-wsi layer, and the HDR and

@@ -1,5 +1,6 @@
 use std::ffi::CStr;
 use std::fmt;
+#[cfg(not(target_os = "freebsd"))]
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +20,9 @@ use crate::session::stream::{StartSignal, StartWaiter};
 use self::encoder::AudioEncoder;
 use self::microphone::Microphone;
 pub(crate) use self::microphone::{MicrophoneHandle, MicrophonePacket};
+#[cfg(target_os = "freebsd")]
+use self::oss_capture::OssCapture;
+#[cfg(not(target_os = "freebsd"))]
 use self::pulse_server::PulseServer;
 
 /// Where the audio stream sends its packets.
@@ -64,6 +68,10 @@ mod buffer;
 mod encoder;
 mod log;
 mod microphone;
+#[cfg(target_os = "freebsd")]
+mod oss_capture;
+// FreeBSD captures from virtual_oss(8) instead (see `oss_capture.rs`).
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 mod pulse_server;
 mod record;
 
@@ -336,8 +344,15 @@ pub struct AudioStreamContext {
 	pub encrypt_audio: bool,
 }
 
+/// The `virtual_oss(8)` loopback device that applications write to, and that Moonshine reads back
+/// on FreeBSD: the FreeBSD SDL ports are built without PulseAudio.
+#[cfg(target_os = "freebsd")]
+pub(crate) const OSS_LOOP_DEVICE: &str = "/dev/dsp.loop";
+
 pub(crate) struct AudioStream {
+	#[cfg(not(target_os = "freebsd"))]
 	pulse_socket: UnixListener,
+	/// On FreeBSD nothing listens there; it keeps `PULSE_SERVER` well-formed.
 	pub pulse_socket_path: PathBuf,
 	udp_socket: tokio::net::UdpSocket,
 	microphone: bool,
@@ -360,32 +375,47 @@ impl AudioStream {
 			.await
 			.map_err(|e| tracing::error!("Failed to bind to UDP socket: {e}"))?;
 
-		// Create the socket directory for the PulseAudio server.
-		let pulse_socket_dir = dirs::runtime_dir()
-			.ok_or_else(|| tracing::error!("Failed to get runtime directory for PulseAudio socket"))?
-			.join(session_name)
-			.join("pulse");
-		std::fs::create_dir_all(&pulse_socket_dir)
-			.map_err(|e| tracing::error!("Failed to create pulse socket directory: {e}"))?;
-		let pulse_socket_path = pulse_socket_dir.join("native");
+		#[cfg(target_os = "freebsd")]
+		{
+			let _ = session_name;
+			tracing::debug!("Audio will be captured from {OSS_LOOP_DEVICE}.");
+			Ok(AudioStream {
+				pulse_socket_path: PathBuf::from("/dev/null"),
+				udp_socket,
+				microphone: false,
+				stop,
+			})
+		}
 
-		// Remove any stale socket file from a previous session.
-		let _ = std::fs::remove_file(&pulse_socket_path);
+		#[cfg(not(target_os = "freebsd"))]
+		{
+			// Create the socket directory for the PulseAudio server.
+			let pulse_socket_dir = dirs::runtime_dir()
+				.ok_or_else(|| tracing::error!("Failed to get runtime directory for PulseAudio socket"))?
+				.join(session_name)
+				.join("pulse");
+			std::fs::create_dir_all(&pulse_socket_dir)
+				.map_err(|e| tracing::error!("Failed to create pulse socket directory: {e}"))?;
+			let pulse_socket_path = pulse_socket_dir.join("native");
 
-		// Bind the PulseAudio socket before launching the application so that
-		// the app can connect as soon as it starts.
-		let pulse_socket = UnixListener::bind(&pulse_socket_path)
-			.map_err(|e| tracing::error!("Failed to bind PulseAudio socket: {e}"))?;
+			// Remove any stale socket file from a previous session.
+			let _ = std::fs::remove_file(&pulse_socket_path);
 
-		tracing::debug!("Listening for audio messages on {}", pulse_socket_path.display());
+			// Bind the PulseAudio socket before launching the application so that
+			// the app can connect as soon as it starts.
+			let pulse_socket = UnixListener::bind(&pulse_socket_path)
+				.map_err(|e| tracing::error!("Failed to bind PulseAudio socket: {e}"))?;
 
-		Ok(AudioStream {
-			pulse_socket,
-			pulse_socket_path,
-			udp_socket,
-			microphone: config.microphone,
-			stop,
-		})
+			tracing::debug!("Listening for audio messages on {}", pulse_socket_path.display());
+
+			Ok(AudioStream {
+				pulse_socket,
+				pulse_socket_path,
+				udp_socket,
+				microphone: config.microphone,
+				stop,
+			})
+		}
 	}
 
 	pub fn start(
@@ -424,6 +454,19 @@ impl AudioStream {
 		let (frame_recycle_tx, frame_recycle_rx) = crossbeam_channel::bounded(3);
 
 		// Spawn PulseServer immediately (no gating — it just mixes audio, no network impact).
+		#[cfg(target_os = "freebsd")]
+		{
+			drop(microphone);
+			OssCapture::spawn(
+				context.audio_config.channels as u8,
+				context.packet_duration_ms,
+				frame_tx,
+				frame_recycle_rx,
+				self.stop.clone(),
+			)
+			.map_err(|e| tracing::error!("Failed to create OssCapture: {e}"))?;
+		}
+		#[cfg(not(target_os = "freebsd"))]
 		PulseServer::spawn(
 			self.pulse_socket,
 			context.audio_config.channels,
