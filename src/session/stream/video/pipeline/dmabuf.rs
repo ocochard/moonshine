@@ -54,7 +54,9 @@ use pixelforge::{Handoff, SourceImage, VideoContext};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
+#[cfg(target_os = "linux")]
+use std::os::fd::AsRawFd;
+use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::io::{BorrowedFd, IntoRawFd};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -136,6 +138,9 @@ pub(crate) enum CompareMethod {
 	Kcmp,
 	/// Compare device and inode numbers from `fstat(2)`.
 	Inode,
+	/// Never reuse an import. FreeBSD has no `kcmp(2)`, and its DMA-BUFs have no
+	/// inode of their own, so no method there can tell two buffers apart.
+	Reimport,
 }
 
 /// Result of the one-time `kcmp(2)` probe.
@@ -166,16 +171,24 @@ impl KcmpProbe {
 	}
 
 	/// The comparison method this result selects. Any probe failure selects
-	/// the inode method, so the cache always has a working method.
+	/// the inode method on Linux, so the cache always has a working method.
 	pub(crate) fn method(&self) -> CompareMethod {
 		match self {
 			Self::Available => CompareMethod::Kcmp,
-			Self::Unavailable(_) | Self::NoProbeFile(_) => CompareMethod::Inode,
+			Self::Unavailable(_) | Self::NoProbeFile(_) if cfg!(target_os = "linux") => CompareMethod::Inode,
+			Self::Unavailable(_) | Self::NoProbeFile(_) => CompareMethod::Reimport,
 		}
 	}
 }
 
+/// `kcmp(2)` is Linux-only.
+#[cfg(not(target_os = "linux"))]
+fn kcmp_file(_a: BorrowedFd<'_>, _b: BorrowedFd<'_>) -> io::Result<bool> {
+	Err(io::ErrorKind::Unsupported.into())
+}
+
 /// Check with `kcmp(2)` whether two fds share one open file description.
+#[cfg(target_os = "linux")]
 fn kcmp_file(a: BorrowedFd<'_>, b: BorrowedFd<'_>) -> io::Result<bool> {
 	/// `KCMP_FILE` — not exposed by `libc` or glibc.
 	const KCMP_FILE: libc::c_int = 0;
@@ -218,6 +231,8 @@ enum Identity {
 	OpenFile,
 	/// Compare with the buffer's identity, read when the entry was created.
 	Inode(BufferId),
+	/// Match no fd: every frame imports its buffer again.
+	Unknown,
 }
 
 impl Identity {
@@ -226,6 +241,7 @@ impl Identity {
 		match method {
 			CompareMethod::Kcmp => Ok(Self::OpenFile),
 			CompareMethod::Inode => BufferId::of(fd).map(Self::Inode),
+			CompareMethod::Reimport => Ok(Self::Unknown),
 		}
 	}
 
@@ -237,6 +253,7 @@ impl Identity {
 		match self {
 			Self::OpenFile => kcmp_file(own, fd).unwrap_or(false),
 			Self::Inode(id) => BufferId::of(fd).is_ok_and(|other| other == id),
+			Self::Unknown => false,
 		}
 	}
 }
