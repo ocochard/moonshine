@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString};
 use std::io::IsTerminal;
 use std::io::Write;
-use std::os::linux::fs::MetadataExt;
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -338,7 +338,7 @@ fn group_name_of(path: &Path) -> String {
 	let Ok(meta) = std::fs::metadata(path) else {
 		return "unknown".into();
 	};
-	let gid = meta.st_gid();
+	let gid = meta.gid();
 	let grp = unsafe { libc::getgrgid(gid) };
 	if grp.is_null() {
 		format!("gid {gid}")
@@ -525,7 +525,7 @@ fn check_renderer(
 	let drm_node = match render_fd
 		.metadata()
 		.map_err(|e| e.to_string())
-		.and_then(|meta| DrmNode::from_dev_id(meta.st_rdev()).map_err(|e| e.to_string()))
+		.and_then(|meta| DrmNode::from_dev_id(meta.rdev()).map_err(|e| e.to_string()))
 	{
 		Ok(drm_node) => drm_node,
 		Err(e) => return fail(report, format!("  {} is not a DRM node: {e}", node.display())),
@@ -1007,6 +1007,15 @@ fn check_kcmp(report: &mut HealthReport) {
 	let start = Instant::now();
 	let probe = KcmpProbe::get();
 	let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+	if cfg!(not(target_os = "linux")) {
+		report.add_passed(
+			"kcmp(2)",
+			"Not available on this platform; the DMA-BUF import cache imports every frame again".into(),
+			duration_ms,
+		);
+		return;
+	}
 
 	let error = match probe {
 		KcmpProbe::Available => {
