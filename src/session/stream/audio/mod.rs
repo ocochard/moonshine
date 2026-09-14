@@ -538,12 +538,12 @@ impl AudioStream {
 	) -> Result<Self, ()> {
 		tracing::debug!("Initializing audio stream.");
 
-		let udp_socket = UdpSocket::bind((address.as_str(), config.port))
+		let udp_socket = crate::session::stream::bind_stream_socket(&address, config.port)
 			.await
 			.map_err(|e| tracing::error!("Failed to bind to UDP socket: {e}"))?;
 
 		let microphone_socket = match config.microphone {
-			true => UdpSocket::bind((address.as_str(), config.microphone_port))
+			true => crate::session::stream::bind_stream_socket(&address, config.microphone_port)
 				.await
 				.map_err(|e| tracing::warn!("Failed to bind the microphone port {}: {e}", config.microphone_port))
 				.ok(),
