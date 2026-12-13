@@ -96,6 +96,7 @@ async fn run() -> Result<(), ()> {
 	let (supported_codecs, hdr_supported, pyrowave_supported, dma_buf_supported) = if args.no_health_check {
 		tracing::info!("Health checks disabled (--no-health-check); probing GPU capabilities only.");
 		// Every application runs in a sandbox, so this check stays.
+		#[cfg(target_os = "linux")]
 		tokio::task::spawn_blocking(moonshine::sandbox::check)
 			.await
 			.map_err(|e| tracing::error!("Failed to run the sandbox check: {e}"))?

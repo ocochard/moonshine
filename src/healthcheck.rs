@@ -317,7 +317,14 @@ pub fn run_healthcheck(config: Option<&Config>, gpu: &GpuContext, ports: PortChe
 	if let Some(config) = config {
 		check_dirs(&mut report, config);
 	}
+	#[cfg(target_os = "linux")]
 	check_sandbox(&mut report);
+	#[cfg(not(target_os = "linux"))]
+	report.add_warn(
+		"Sandbox",
+		"  No application sandbox on this platform: applications start directly, and see every gamepad.".into(),
+		0,
+	);
 
 	report.duration = started.elapsed();
 	report
@@ -932,6 +939,7 @@ fn check_inhibit(report: &mut HealthReport) {
 }
 
 /// Where the gamepad isolation rule can be installed.
+#[cfg(target_os = "linux")]
 const ISOLATION_RULE_PATHS: &[&str] = &[
 	"/usr/lib/udev/rules.d/72-moonshine-isolation.rules",
 	"/etc/udev/rules.d/72-moonshine-isolation.rules",
@@ -941,6 +949,7 @@ const ISOLATION_RULE_PATHS: &[&str] = &[
 /// The application sandbox: bubblewrap and a test sandbox (fatal, as every application runs in a
 /// sandbox), the udev rule that keeps the session's pads from the desktop's user, and the
 /// `moonshine` group that rule gives them to.
+#[cfg(target_os = "linux")]
 fn check_sandbox(report: &mut HealthReport) {
 	let start = Instant::now();
 	let elapsed = |start: Instant| start.elapsed().as_millis() as u64;
