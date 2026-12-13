@@ -617,8 +617,10 @@ impl VideoStream {
 
 		// Room for a keyframe burst, which is several times the average frame,
 		// unless configured otherwise.
+		// At least 1 MiB, as Sunshine, so keyframe FEC bursts don't hit ENOBUFS
+		// through userspace tunnels (WireGuard/Tailscale) with a small TUN queue.
 		if config.send_buffer_size == 0 {
-			socket.grow_send_buffer(keyframe_burst_bytes(context.bitrate, context.fps));
+			socket.grow_send_buffer(keyframe_burst_bytes(context.bitrate, context.fps).max(1 << 20));
 		} else {
 			socket.set_send_buffer(config.send_buffer_size);
 		}
