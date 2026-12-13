@@ -3,11 +3,13 @@ members = [".", "tools", "ui"]
 # Vendored deps live under vendor/ (see vendor/README.md). inputtino carries
 # its own [workspace] root, so Cargo reaches it as an independent workspace via
 # path dependency instead of absorbing it as a member of ours.
-exclude = ["vendor/inputtino"]
+exclude = ["vendor/ferriscope", "vendor/ferriscope-smithay", "vendor/inputtino"]
 resolver = "2"
 
-# tokio-enet with a dual-stack IPv6 bind (see vendor/README.md).
+# FreeBSD fixes to crates.io dependencies (see vendor/README.md).
 [patch.crates-io]
+ferriscope = { path = "vendor/ferriscope" }
+ferriscope-smithay = { path = "vendor/ferriscope-smithay" }
 tokio-enet = { path = "vendor/tokio-enet" }
 
 [workspace.package]
