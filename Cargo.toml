@@ -1,6 +1,14 @@
 [workspace]
 members = [".", "tools", "ui"]
+# Vendored deps live under vendor/ (see vendor/README.md). inputtino carries
+# its own [workspace] root, so Cargo reaches it as an independent workspace via
+# path dependency instead of absorbing it as a member of ours.
+exclude = ["vendor/inputtino"]
 resolver = "2"
+
+# tokio-enet with a dual-stack IPv6 bind (see vendor/README.md).
+[patch.crates-io]
+tokio-enet = { path = "vendor/tokio-enet" }
 
 [workspace.package]
 version = "0.22.0"
@@ -113,7 +121,7 @@ if-addrs = "0.15"
 # On other targets, `Gamepad` is a no-op stub (see gamepad_stub.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 mio-timerfd = "0.2.0"
-inputtino = { version = "0.1.0", git = "https://github.com/games-on-whales/inputtino" }
+inputtino = { version = "0.1.0", path = "vendor/inputtino/bindings/rust/inputtino" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

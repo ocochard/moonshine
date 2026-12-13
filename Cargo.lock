@@ -1989,7 +1989,6 @@ dependencies = [
 [[package]]
 name = "inputtino"
 version = "0.1.0"
-source = "git+https://github.com/games-on-whales/inputtino#d28ec79eb63324e68d73a7de22bcb5ff0a6f6bf8"
 dependencies = [
  "inputtino-sys",
 ]
@@ -1997,7 +1996,6 @@ dependencies = [
 [[package]]
 name = "inputtino-sys"
 version = "0.1.0"
-source = "git+https://github.com/games-on-whales/inputtino#d28ec79eb63324e68d73a7de22bcb5ff0a6f6bf8"
 dependencies = [
  "bindgen",
  "cmake",
@@ -4213,8 +4211,6 @@ dependencies = [
 [[package]]
 name = "tokio-enet"
 version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ede1e4e6d38df6dcd4891668f532905c6b19640caa142128a6957849cafea3d6"
 dependencies = [
  "socket2",
  "thiserror 2.0.19",
