@@ -1,6 +1,13 @@
 [workspace]
 members = [".", "tools", "ui"]
+# Vendored deps live under vendor/ (see vendor/README.md).
+exclude = ["vendor/ferriscope", "vendor/ferriscope-smithay"]
 resolver = "2"
+
+# FreeBSD fixes to crates.io dependencies (see vendor/README.md).
+[patch.crates-io]
+ferriscope = { path = "vendor/ferriscope" }
+ferriscope-smithay = { path = "vendor/ferriscope-smithay" }
 
 [workspace.package]
 version = "0.24.0"
