@@ -415,16 +415,10 @@ pub(super) async fn upload(
 	let mut number = 1;
 	let final_name = loop {
 		let candidate = numbered(&name, number);
-		match rustix::fs::renameat_with(
-			rustix::fs::CWD,
-			&part_path,
-			rustix::fs::CWD,
-			folder.join(&candidate),
-			rustix::fs::RenameFlags::NOREPLACE,
-		) {
+		match rename_noreplace(&part_path, &folder.join(&candidate)) {
 			Ok(()) => break candidate,
-			Err(rustix::io::Errno::EXIST) if number < 1000 => number += 1,
-			Err(e) => return Err(failed(e.into())),
+			Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && number < 1000 => number += 1,
+			Err(e) => return Err(failed(e)),
 		}
 	};
 	part.0 = None;
@@ -729,4 +723,19 @@ mod tests {
 		assert_eq!(json["max_file_bytes"], 1024 * 1024);
 		std::fs::remove_dir_all(&dir).unwrap();
 	}
+}
+
+/// Rename `from` to `to`, and fail with `AlreadyExists` when `to` exists.
+#[cfg(target_os = "linux")]
+fn rename_noreplace(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+	rustix::fs::renameat_with(rustix::fs::CWD, from, rustix::fs::CWD, to, rustix::fs::RenameFlags::NOREPLACE)
+		.map_err(Into::into)
+}
+
+/// Rename `from` to `to`, and fail with `AlreadyExists` when `to` exists. A hard link refuses an
+/// existing name atomically, as `RENAME_NOREPLACE` does; both names are in the same folder.
+#[cfg(not(target_os = "linux"))]
+fn rename_noreplace(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+	std::fs::hard_link(from, to)?;
+	std::fs::remove_file(from)
 }

@@ -282,12 +282,20 @@ fn daemon_command(program: &str, layout: &Layout) -> Command {
 		.stdin(Stdio::null())
 		.stdout(Stdio::piped())
 		.stderr(Stdio::piped());
-	// SAFETY: prctl is async-signal-safe.
+	// SAFETY: prctl and procctl are async-signal-safe.
 	unsafe {
 		command.pre_exec(|| {
 			// Stop with Moonshine, also when it does not stop cleanly.
+			#[cfg(target_os = "linux")]
 			if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
 				return Err(std::io::Error::last_os_error());
+			}
+			#[cfg(target_os = "freebsd")]
+			{
+				let mut signal: libc::c_int = libc::SIGTERM;
+				if libc::procctl(libc::P_PID, 0, libc::PROC_PDEATHSIG_CTL, (&raw mut signal).cast()) != 0 {
+					return Err(std::io::Error::last_os_error());
+				}
 			}
 			Ok(())
 		});
