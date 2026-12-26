@@ -36,6 +36,8 @@ pub(crate) mod pad_sound;
 pub(crate) mod pointer;
 mod remap;
 mod touch;
+// FreeBSD has no uhid: the HID profiles stay built, for their tests, but unused.
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 pub(crate) mod virtual_pad;
 
 #[derive(FromRepr)]
