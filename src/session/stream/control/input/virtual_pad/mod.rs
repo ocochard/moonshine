@@ -7,9 +7,13 @@
 //! (feature reports, the Switch handshake), turns output reports into [`Feedback`], and sends the
 //! pad's state again at the interval a real pad would, for profiles that need that.
 
+#[cfg(target_os = "linux")]
 use std::os::fd::OwnedFd;
+#[cfg(target_os = "linux")]
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(target_os = "linux")]
+use std::time::Instant;
 
 use super::pad_sound;
 
@@ -19,7 +23,12 @@ mod dualshock4;
 mod steam_controller;
 mod switch_pro;
 mod uhid;
+#[cfg(target_os = "freebsd")]
+mod uinput_freebsd;
 mod xbox_one;
+
+#[cfg(target_os = "freebsd")]
+pub(crate) use uinput_freebsd::VirtualPad;
 
 /// Moonlight's button flags (`*_FLAG` in `Limelight.h`).
 pub(crate) mod buttons {
@@ -298,21 +307,26 @@ trait Profile: Send {
 }
 
 /// `EINVAL`, for a feature report the pad does not have.
+#[cfg(target_os = "linux")]
 const EINVAL: u16 = 22;
 
 /// How long the pad waits for the kernel to make its nodes.
+#[cfg(target_os = "linux")]
 const NODES_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[cfg(target_os = "linux")]
 struct Inner {
 	profile: Box<dyn Profile>,
 	state: PadState,
 }
 
+#[cfg(target_os = "linux")]
 struct Shared {
 	fd: OwnedFd,
 	inner: Mutex<Inner>,
 }
 
+#[cfg(target_os = "linux")]
 impl Shared {
 	fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
 		self.inner.lock().unwrap_or_else(|e| e.into_inner())
@@ -331,6 +345,7 @@ impl Shared {
 }
 
 /// A virtual pad. Dropping it removes the device.
+#[cfg(target_os = "linux")]
 pub(crate) struct VirtualPad {
 	shared: Arc<Shared>,
 	phys: String,
@@ -340,6 +355,7 @@ pub(crate) struct VirtualPad {
 	thread: Option<std::thread::JoinHandle<()>>,
 }
 
+#[cfg(target_os = "linux")]
 impl VirtualPad {
 	/// Create a pad. `mac` is the pad's address, in the order it is written (`00:11:..`). It
 	/// becomes the device's `uniq`. `on_feedback` runs on the pad's thread.
@@ -413,6 +429,7 @@ impl VirtualPad {
 	}
 }
 
+#[cfg(target_os = "linux")]
 fn wait_for_nodes(phys: &str, input_nodes: bool) -> Vec<String> {
 	let start = Instant::now();
 	let mut last = Vec::new();
@@ -429,6 +446,7 @@ fn wait_for_nodes(phys: &str, input_nodes: bool) -> Vec<String> {
 	last
 }
 
+#[cfg(target_os = "linux")]
 impl Drop for VirtualPad {
 	fn drop(&mut self) {
 		drop(self.stop.take());
@@ -440,6 +458,7 @@ impl Drop for VirtualPad {
 }
 
 /// The pad's thread: answer the kernel and send the state at the pad's interval.
+#[cfg(target_os = "linux")]
 fn run(
 	shared: &Shared,
 	stop: &OwnedFd,
@@ -505,6 +524,7 @@ fn run(
 }
 
 /// Answer one kernel event. Returns the feedback for the client.
+#[cfg(target_os = "linux")]
 fn handle(shared: &Shared, event: uhid::Event) -> Vec<Feedback> {
 	let mut reaction = Reaction::default();
 	match event {
