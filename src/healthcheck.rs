@@ -1,4 +1,6 @@
-use std::ffi::{CStr, CString};
+use std::ffi::CStr;
+#[cfg(target_os = "linux")]
+use std::ffi::CString;
 use std::io::IsTerminal;
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
@@ -328,7 +330,9 @@ pub fn run_healthcheck(config: Option<&Config>, gpu: &GpuContext, ports: PortChe
 	}
 
 	check_uinput(&mut report);
+	#[cfg(target_os = "linux")]
 	check_uhid(&mut report);
+	#[cfg(target_os = "linux")]
 	check_input_group(&mut report);
 
 	if let Some(config) = config {
@@ -366,6 +370,7 @@ fn group_name_of(path: &Path) -> String {
 }
 
 /// GID of a group by name, or `None` if it doesn't exist.
+#[cfg(target_os = "linux")]
 fn group_gid(name: &str) -> Option<libc::gid_t> {
 	let cname = CString::new(name).ok()?;
 	let grp = unsafe { libc::getgrnam(cname.as_ptr()) };
@@ -377,6 +382,7 @@ fn group_gid(name: &str) -> Option<libc::gid_t> {
 }
 
 /// Whether the current process is a member of the given group (primary or supplementary).
+#[cfg(target_os = "linux")]
 fn is_member_of_group(name: &str) -> bool {
 	let Some(gid) = group_gid(name) else {
 		return false;
@@ -1160,6 +1166,7 @@ fn check_ports(report: &mut HealthReport, config: &Config) {
 // ---------------------------------------------------------------------------
 
 /// Whether a kernel module is loaded (also true for modules built into the kernel).
+#[cfg(target_os = "linux")]
 fn kernel_module_loaded(name: &str) -> bool {
 	Path::new("/sys/module").join(name).exists()
 }
@@ -1171,6 +1178,15 @@ fn check_uinput(report: &mut HealthReport) {
 			report.add_passed("uinput", "Writable".into(), start.elapsed().as_millis() as u64);
 		},
 		Err(e) => {
+			#[cfg(not(target_os = "linux"))]
+			let msg = format!(
+				"  Cannot access /dev/uinput: {e}\n  \
+				 Gamepads need write access to /dev/uinput, and games read /dev/input/event*.\n  \
+				 Grant both to the 'video' group in /etc/devfs.rules:\n  \
+				 add path 'uinput' mode 0660 group video\n  \
+				 add path 'input/*' mode 0660 group video"
+			);
+			#[cfg(target_os = "linux")]
 			let msg = if kernel_module_loaded("uinput") {
 				format!(
 					"  Cannot access /dev/uinput: {e}\n  \
@@ -1193,6 +1209,7 @@ fn check_uinput(report: &mut HealthReport) {
 	}
 }
 
+#[cfg(target_os = "linux")]
 fn check_uhid(report: &mut HealthReport) {
 	let start = Instant::now();
 	match std::fs::OpenOptions::new().write(true).open("/dev/uhid") {
@@ -1222,6 +1239,7 @@ fn check_uhid(report: &mut HealthReport) {
 	}
 }
 
+#[cfg(target_os = "linux")]
 fn check_input_group(report: &mut HealthReport) {
 	let start = Instant::now();
 	if is_member_of_group("input") {
