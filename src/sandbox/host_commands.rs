@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use super::launcher::{Priority, standard_io};
+use super::output::{Priority, standard_io};
 
 /// The time for each pre command, as systemd gives `ExecStartPre` (`TimeoutStartSec`).
 const PRE_TIMEOUT: Duration = Duration::from_secs(90);

@@ -21,18 +21,35 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+// bubblewrap needs Linux namespaces. Elsewhere, applications start directly, without a sandbox
+// (see `launcher_direct.rs`).
+#[cfg(target_os = "linux")]
 mod device_helper;
+#[cfg(target_os = "linux")]
 mod devices;
 mod host_commands;
+#[cfg(target_os = "linux")]
 mod hostdev;
+#[cfg(target_os = "linux")]
 mod init;
+#[cfg(target_os = "linux")]
 mod launcher;
+#[cfg(not(target_os = "linux"))]
+mod launcher_direct;
+mod output;
 pub mod profiles;
+#[cfg(target_os = "linux")]
 mod suspend;
+#[cfg(target_os = "linux")]
 mod uinput_proxy;
+#[cfg(target_os = "linux")]
 mod user_manager;
 
+#[cfg(target_os = "linux")]
 pub(crate) use launcher::{LaunchSpec, SandboxedApplication};
+#[cfg(not(target_os = "linux"))]
+pub(crate) use launcher_direct::{LaunchSpec, SandboxedApplication, Suspender};
+#[cfg(target_os = "linux")]
 pub(crate) use suspend::Suspender;
 
 /// The name suffix of the sandbox's pads. The udev rule (`72-moonshine-isolation.rules`) matches
@@ -42,9 +59,11 @@ pub(crate) use suspend::Suspender;
 pub(crate) const NAME_SUFFIX: &str = " (sandbox)";
 
 /// The argument that makes the Moonshine binary run the sandbox's init process.
+#[cfg(target_os = "linux")]
 const INIT_ARG: &str = "__moonshine-sandbox-init";
 
 /// The argument that makes the Moonshine binary run the device helper process.
+#[cfg(target_os = "linux")]
 const DEVICES_ARG: &str = "__moonshine-sandbox-devices";
 
 /// How long an application gets to exit after Moonshine asks it to stop, by default.
@@ -109,6 +128,12 @@ impl SandboxConfig {
 ///
 /// A program that uses Moonshine as a library and turns the sandbox on must call it too.
 pub fn run_helper_if_requested() {
+	#[cfg(target_os = "linux")]
+	run_linux_helper_if_requested();
+}
+
+#[cfg(target_os = "linux")]
+fn run_linux_helper_if_requested() {
 	let mut args = std::env::args_os().skip(1);
 	let Some(first) = args.next() else {
 		return;
@@ -125,6 +150,7 @@ pub fn run_helper_if_requested() {
 /// Check that bubblewrap can create a sandbox, and a sandbox in it (Steam's games need that). On
 /// success, returns the path of `bwrap`. On failure, returns what is wrong and how to fix it.
 /// Blocking: it runs `bwrap`.
+#[cfg(target_os = "linux")]
 pub fn check() -> Result<PathBuf, String> {
 	let bwrap = which::which("bwrap").map_err(|_| {
 		"bubblewrap (bwrap) is not installed. Moonshine starts every application in a bubblewrap sandbox: install the bubblewrap package.".to_string()
