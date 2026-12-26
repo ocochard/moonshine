@@ -970,10 +970,30 @@ const ISOLATION_RULE_PATHS: &[&str] = &[
 	"/run/udev/rules.d/72-moonshine-isolation.rules",
 ];
 
+/// FreeBSD: the applications' audio goes through virtual_oss(8)'s loopback device.
+#[cfg(target_os = "freebsd")]
+fn check_audio_server(report: &mut HealthReport) {
+	let start = Instant::now();
+	let device = crate::session::stream::audio::oss_loop::LOOP_DEVICE;
+	if Path::new(device).exists() {
+		report.add_passed("Audio server", format!("{device} is present"), start.elapsed().as_millis() as u64);
+	} else {
+		report.add_failed(
+			"Audio server",
+			format!(
+				"  {device} is missing: the applications' audio goes through virtual_oss(8)'s loopback.\n  \
+				 `service virtual_oss enable && service virtual_oss start`"
+			),
+			start.elapsed().as_millis() as u64,
+		);
+	}
+}
+
 /// The application sandbox: bubblewrap and a test sandbox (fatal, as every application runs in a
 /// sandbox), the udev rule that keeps the session's pads from the desktop's user, and the
 /// `moonshine` group that rule gives them to.
 /// Each session runs a PipeWire and a WirePlumber of its own: the applications' audio server.
+#[cfg(not(target_os = "freebsd"))]
 fn check_audio_server(report: &mut HealthReport) {
 	let start = Instant::now();
 	match crate::session::stream::audio::pipewire::daemon::check_wireplumber() {

@@ -398,9 +398,21 @@ fn make_envs(
 		// tested most. Proton's winepipewire.drv and SDL's PipeWire backend also reach the session's
 		// PipeWire through PIPEWIRE_REMOTE. SDL2 reads SDL_AUDIODRIVER, SDL3 reads SDL_AUDIO_DRIVER.
 		"PROTON_USE_PIPEWIRE=0".to_string(),
-		"SDL_AUDIODRIVER=pulseaudio".to_string(),
-		"SDL_AUDIO_DRIVER=pulseaudio".to_string(),
 	];
+	#[cfg(not(target_os = "freebsd"))]
+	envs.extend(["SDL_AUDIODRIVER=pulseaudio".to_string(), "SDL_AUDIO_DRIVER=pulseaudio".to_string()]);
+	// FreeBSD's SDL and OpenAL Soft speak only OSS: send them to the loopback device that
+	// Moonshine reads.
+	#[cfg(target_os = "freebsd")]
+	{
+		let device = crate::session::stream::audio::oss_loop::LOOP_DEVICE;
+		envs.extend([
+			"SDL_AUDIODRIVER=dsp".to_string(),
+			"SDL_AUDIO_DRIVER=dsp".to_string(),
+			format!("SDL_AUDIODEV={device}"),
+			format!("AUDIODEV={device}"),
+		]);
+	}
 
 	// ferriscope's environment: the gamescope identity Steam uses for its
 	// external-overlay mode, the ferriscope-wsi layer, and the HDR and
