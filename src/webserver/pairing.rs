@@ -234,35 +234,50 @@ async fn get_server_cert(
 /// Emit a notification for a pairing request, allowing the user to automatically open the PIN
 /// page.
 pub(super) fn announce_pin_request(local_address: Option<SocketAddr>, http_port: u16, unique_id: &str) {
-	if let Some(local_address) = local_address {
-		let pin_address = SocketAddr::new(local_address.ip(), http_port);
-		let pin_url = format!("http://{pin_address}/pin?uniqueid={unique_id}");
-		tracing::info!("Waiting for pin to be sent at {pin_url}");
+	// The URL is always logged as a greppable banner, the only way to find it on a headless host.
+	let pin_url = match local_address {
+		Some(local_address) => {
+			let pin_address = SocketAddr::new(local_address.ip(), http_port);
+			format!("http://{pin_address}/pin?uniqueid={unique_id}")
+		},
+		// Local address unknown: the operator substitutes the host they reach the web server on.
+		None => format!("http://<this-host>:{http_port}/pin?uniqueid={unique_id}"),
+	};
+	tracing::info!(
+		"\n\
+		========================================================================\n\
+		  PAIRING REQUESTED: open this URL in a browser to enter the PIN:\n\
+		\n\
+		    {pin_url}\n\
+		========================================================================"
+	);
 
-		let _ = std::thread::Builder::new()
-			.name("pin-notification".to_string())
-			.spawn(move || {
-				Notification::new()
-					.appname("Moonshine")
-					.summary("Received pairing request.")
-					.body(&format!("Open {pin_url} to enter the PIN."))
-					.action("default", "default")
-					.action("open", "Enter PIN")
-					.show()
-					.map_err(|e| tracing::warn!("Failed to show PIN notification: {e}"))?
-					.wait_for_action(|action| {
-						if action != "__closed"
-							&& let Err(e) = open::that(&pin_url)
-						{
-							tracing::warn!(
-								"Couldn't open the PIN page automatically ({e}). Open it manually: {pin_url}"
-							);
-						}
-					});
-
-				Ok::<(), ()>(())
-			});
+	// A desktop notification needs a D-Bus session bus; without one (a headless host) it can only
+	// fail and warn.
+	if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+		return;
 	}
+	let _ = std::thread::Builder::new()
+		.name("pin-notification".to_string())
+		.spawn(move || {
+			Notification::new()
+				.appname("Moonshine")
+				.summary("Received pairing request.")
+				.body(&format!("Open {pin_url} to enter the PIN."))
+				.action("default", "default")
+				.action("open", "Enter PIN")
+				.show()
+				.map_err(|e| tracing::warn!("Failed to show PIN notification: {e}"))?
+				.wait_for_action(|action| {
+					if action != "__closed"
+						&& let Err(e) = open::that(&pin_url)
+					{
+						tracing::warn!("Couldn't open the PIN page automatically ({e}). Open it manually: {pin_url}");
+					}
+				});
+
+			Ok::<(), ()>(())
+		});
 }
 
 fn client_challenge(mut params: HashMap<String, String>, client_manager: &ClientManager) -> Response<Full<Bytes>> {
