@@ -108,8 +108,9 @@ impl Timer {
 		if fd < 0 {
 			return Err(std::io::Error::last_os_error());
 		}
+		// Read interest only: FreeBSD's timerfd rejects a kqueue write filter.
 		// SAFETY: a new descriptor that nothing else owns.
-		AsyncFd::new(unsafe { OwnedFd::from_raw_fd(fd) }).map(Self)
+		AsyncFd::with_interest(unsafe { OwnedFd::from_raw_fd(fd) }, tokio::io::Interest::READABLE).map(Self)
 	}
 
 	async fn sleep(&self, duration: Duration) {
