@@ -440,6 +440,8 @@ static NODES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 /// Whether the device at `devpath` (as udev has it, without `/sys`) came with a USB device of the
 /// session with `tag`.
+// Only the Linux sandbox mounts device nodes.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn belongs_to(devpath: &str, tag: &str) -> bool {
 	let nodes = NODES.lock().unwrap_or_else(PoisonError::into_inner);
 	nodes.iter().any(|(owner, path)| {

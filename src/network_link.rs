@@ -81,8 +81,15 @@ pub fn refuse_fragments(socket: &impl std::os::fd::AsRawFd) {
 		}
 	};
 	// The one of the socket's other family fails, and does not matter.
+	#[cfg(target_os = "linux")]
 	let v4 = set(libc::IPPROTO_IP, libc::IP_MTU_DISCOVER, libc::IP_PMTUDISC_DO);
+	#[cfg(target_os = "linux")]
 	let v6 = set(libc::IPPROTO_IPV6, libc::IPV6_MTU_DISCOVER, libc::IPV6_PMTUDISC_DO);
+	// FreeBSD has no path MTU discovery mode per socket, only a don't-fragment switch.
+	#[cfg(target_os = "freebsd")]
+	let v4 = set(libc::IPPROTO_IP, libc::IP_DONTFRAG, 1);
+	#[cfg(target_os = "freebsd")]
+	let v6 = set(libc::IPPROTO_IPV6, libc::IPV6_DONTFRAG, 1);
 	if v4 != 0 && v6 != 0 {
 		tracing::debug!("Failed to refuse fragments: {}", std::io::Error::last_os_error());
 	}

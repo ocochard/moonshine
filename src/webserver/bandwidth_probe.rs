@@ -42,6 +42,7 @@ const CHUNK: usize = 64 * 1024;
 /// The most unsent data a connection keeps in its socket. When the probe stops writing, the
 /// link has only this and what is in flight left to carry, so the body ends soon after
 /// [`SEND_FOR`] on a slow link too. The other answers are small, so the limit costs them nothing.
+#[cfg(target_os = "linux")]
 const UNSENT_BYTES: libc::c_int = 128 * 1024;
 
 /// The most an HTTPS connection buffers before its socket, for the same reason.
@@ -49,6 +50,17 @@ pub(crate) const BUFFER_BYTES: usize = 64 * 1024;
 
 /// Limit the unsent data of an HTTPS connection (`TCP_NOTSENT_LOWAT`).
 pub(crate) fn limit_unsent(connection: &tokio::net::TcpStream) {
+	// FreeBSD has no TCP_NOTSENT_LOWAT: the send buffer alone bounds the unsent data there.
+	#[cfg(not(target_os = "linux"))]
+	{
+		let _ = connection;
+	}
+	#[cfg(target_os = "linux")]
+	limit_unsent_linux(connection);
+}
+
+#[cfg(target_os = "linux")]
+fn limit_unsent_linux(connection: &tokio::net::TcpStream) {
 	use std::os::fd::AsRawFd;
 	let value = UNSENT_BYTES;
 	// SAFETY: the descriptor is the open socket of `connection`, and the option takes a c_int.
