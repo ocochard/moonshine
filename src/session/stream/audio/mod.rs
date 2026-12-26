@@ -19,6 +19,9 @@ use self::encoder::AudioEncoder;
 use self::microphone::Microphone;
 pub(crate) use self::microphone::{MicrophoneHandle, MicrophonePacket};
 pub(crate) use self::pcm::AudioCodec;
+#[cfg(target_os = "freebsd")]
+use self::oss_loop::OssLoopAudio as PipeWireAudio;
+#[cfg(not(target_os = "freebsd"))]
 use self::pipewire::PipeWireAudio;
 use self::redundancy::Repeater;
 
@@ -64,11 +67,17 @@ const OPUS_PAYLOAD_TYPE: u8 = 97;
 mod encoder;
 pub(crate) mod headphones;
 mod log;
+// FreeBSD reads virtual_oss(8) instead (see `oss_loop.rs`).
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 mod microphone;
 pub(crate) mod microphone_stream;
 mod night;
+#[cfg(target_os = "freebsd")]
+pub(crate) mod oss_loop;
 mod pc_speakers;
 pub(crate) mod pcm;
+// FreeBSD reads virtual_oss(8) instead (see `oss_loop.rs`).
+#[cfg_attr(target_os = "freebsd", allow(dead_code))]
 pub(crate) mod pipewire;
 mod redundancy;
 mod tee;
@@ -563,11 +572,17 @@ impl AudioStream {
 				.map_err(|e| e.to_string())
 				.and_then(|result| result)
 				.map_err(|e| {
+					#[cfg(target_os = "freebsd")]
+					tracing::error!("The session's audio did not start: {e}");
+					#[cfg(not(target_os = "freebsd"))]
 					tracing::error!(
 						"The session's PipeWire did not start: {e}. Moonshine needs pipewire and wireplumber 0.4 or later; run `moonshine healthcheck`."
 					)
 				})?
 		};
+		#[cfg(target_os = "freebsd")]
+		tracing::info!("The session's audio comes from {}.", oss_loop::LOOP_DEVICE);
+		#[cfg(not(target_os = "freebsd"))]
 		tracing::info!("The session's own PipeWire runs at {}.", pipewire.socket().display());
 		let (pulse_socket_path, pipewire_socket_path) = (pipewire.pulse_socket(), pipewire.socket());
 
